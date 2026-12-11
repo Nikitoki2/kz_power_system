@@ -1,78 +1,127 @@
 #!/usr/bin/env python3
-"""Mechanical checks for v0.3-seed, not FPF admission or engineering validation.
-Run: python 09_VERIFY.py [--previous /path/to/KZPS_DPF_v0.2_seed] [--fpf /path/to/FPF-main.zip]
+"""Mechanical publication and published-example checks, not methodological admission.
+Usage: python 09_VERIFY.py [--fpf /path/to/pinned.zip]
 """
 from pathlib import Path
-from fractions import Fraction
-import argparse, re, zipfile, urllib.parse, hashlib
+from fractions import Fraction as F
+import argparse, re, unicodedata, urllib.parse, zipfile
 
-p=Path(__file__).resolve().parent
-parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--previous',type=Path)
-parser.add_argument('--fpf',type=Path)
-args=parser.parse_args()
-ids=['GEN','NET','MNT','FOR','MET','BAL','LOS','MKT']
-ids=[f'EPS-{x}.01' for x in ids]
-sections=['Problem frame','Problem','Forces','Solution','Archetypal Grounding','Bias-Annotation','Conformance Checklist','Common Anti-Patterns and How to Avoid Them','Consequences','Architectural Rationale','SoTA-Echoing','Relations']
-def bodies(text):
-    return {m.group(1):m.group(0).strip() for m in re.finditer(r'^## (EPS-[A-Z]+\.\d+) - [^\n]+\n.*?^### \1:End\s*$', text,re.M|re.S)}
+ROOT = Path(__file__).resolve().parent
+PIN = '21e22aa1bf4ee869b829f212c303137fdbbd6422'
+IDS = ['EPS-'+x+'.01' for x in ['GEN','NET','MNT','FOR','MET','BAL','LOS','MKT']]
+SECTIONS = ['Problem frame','Problem','Forces','Solution','Archetypal Grounding','Bias-Annotation','Conformance Checklist','Common Anti-Patterns and How to Avoid Them','Consequences','Architectural Rationale','SoTA-Echoing','Relations']
 
 def check(ok, msg):
-    if not ok: raise AssertionError(msg)
-    print('PASS:',msg)
-text=(p/'02_PATTERNS.md').read_text(encoding='utf-8')
-b=bodies(text)
-headings=re.findall(r'^## (EPS-[A-Z]+\.\d+) - ',text,re.M)
-check(headings==ids and list(b)==ids,'eight unique pattern IDs in intended order')
-for i,s in b.items():
-    check(bool(re.search(r'^> \*\*Type:\*\* .+\n> \*\*Status:\*\* Candidate;',s,re.M)),i+' header and candidate status')
-    h=re.findall(r'^### '+re.escape(i)+r':(\d+) - ([^\n]+)$',s,re.M)
-    check(h==[(str(j),v) for j,v in enumerate(sections,1)] and s.endswith('### '+i+':End'),i+' canonical 12 sections and End')
-    for j,v in enumerate(sections,1):
-        st=s.index(f'### {i}:{j} - {v}')+len(f'### {i}:{j} - {v}')
-        en=s.find('\n### '+i+':',st)
-        assert en>st and s[st:en].strip(),f'{i}:{j} empty'
-reader=(p/'KZ-Power-Sector-Principles-Framework.md').read_text(encoding='utf-8')
-check(bodies(reader)==b,'reader and canonical pattern bodies equal')
-check(reader.index('## Table of Contents')<reader.index('## Readme')<reader.index('## KZ Power Sector Architectural Reference')<reader.index('## EPS-GEN.01 -'),'reader front matter in intended order')
-for f in p.glob('*.md'):
-    for link in re.findall(r'\]\(([^\s)]+)\)',f.read_text(encoding='utf-8')):
-        if re.match(r'^[a-zA-Z][a-zA-Z\d+.-]*:',link):continue
-        path,_,anchor=link.partition('#')
-        if path: assert (f.parent/urllib.parse.unquote(path)).is_file(),f'{f.name}: missing {link}'
-        elif anchor: assert f'id="{anchor}"' in f.read_text(encoding='utf-8'),f'{f.name}: missing anchor {anchor}'
-print('PASS: local Markdown links and reader anchors')
-source=(p/'04_SOURCE_INDEX.md').read_text(encoding='utf-8')
-source_ids=re.findall(r'^\| (P\d\d[a-z]?) \|',source,re.M)
-check(len(source_ids)==len(set(source_ids))==23 and set(source_ids)=={f'P{x:02d}' for x in range(1,23)}|{'P19a'},'23 public-source index entries, unique IDs')
-profile=(p/'03_KZ_PROFILE.md').read_text(encoding='utf-8')
-for k in range(1,8): assert f'KZ-P{k:02d}' in profile
-check(True,'7 KZ profile areas present')
-for name in ['GEN','NET','MNT','FOR','MET','BAL','LOS','MKT']:
-    check(name+'-RETURN' in b['EPS-'+name+'.01'], name+' result contract present')
-if args.previous:
-    old=bodies((args.previous/'02_PATTERNS.md').read_text(encoding='utf-8'))
-    for k in ids[:4]:
-        # prior canonical method sections 1–11 are exactly retained; section 12 is intentionally revised
-        split='### '+k+':12 - Relations'
-        check(old[k].split(split)[0]==b[k].split(split)[0],k+' original sections 1–11 retained byte-for-byte as text')
-if args.fpf:
-    commit='21e22aa1bf4ee869b829f212c303137fdbbd6422'
-    with zipfile.ZipFile(args.fpf) as z:
-        check(z.comment.decode().strip()==commit,'pinned archive commit')
-        # Only this release's additional dependency rows. Check each referenced line is the :4 solution heading.
-        part=source.split('## 4. Дополнительные и повторно используемые зависимости v0.3',1)[1].split('## 5.',1)[0]
-        rows=re.findall(r'^\| ([\w.]+) - [^\n]+?https://github.com/ailev/FPF/blob/'+commit+r'/([^\s)#]+)#L(\d+)',part,re.M)
-        check(len(rows)==15,'15 additional/reused FPF method dependency rows')
-        for pid,encoded,line in rows:
-            path='FPF-main/'+urllib.parse.unquote(encoded)
-            ls=z.read(path).decode('utf-8-sig').splitlines()
-            assert re.match(r'^#+\s+(?:\*\*)?'+re.escape(pid)+r':4\s*[-—–]',ls[int(line)-1]),(pid,line,ls[int(line)-1])
-        print('PASS: all 15 new/reused FPF solution locators resolve to exact :4 headings')
-# Synthetic arithmetic only. The logic of qualification and applicability must be reviewed separately.
-check(80*Fraction(1,4)+160*Fraction(3,4)==140 and 80*Fraction(1,4)==20,'S03-M1 140 MWh and partial 20 MWh')
-check(sum([40,60])==sum([50,50]) and [a-b for a,b in zip([40,60],[50,50])]==[-10,10] and 95-100==-5,'S03-B1 equal totals, different intervals, negative accounting difference')
-check(100-80==20 and 2*3**2==18 and 18*2==36,'S03-L1 difference and isolated resistor arithmetic')
-d=[q-pos for q,pos in zip([12,8],[10,10])]
-check(2*sum(map(abs,d))==8 and 2*abs(sum(d))==0,'S03-K1 artificial settlement alternatives 8 and 0')
-print('LIMIT: mechanical checks do not establish source currentness, applicability, novelty, formal E.21/DA result, safety, or measured value.')
+    if not ok:
+        raise AssertionError(msg)
+    print('PASS:', msg)
+
+def plain(s):
+    # The corpus uses ATX headings. Ignore fenced examples, not the actual publication.
+    return re.sub(r'^(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$', '', s, flags=re.M)
+
+def slug(s):
+    return ''.join(c for c in s.lower() if c in ' _-' or unicodedata.category(c)[0] in 'LN').replace(' ', '-')
+
+def anchors(s):
+    found=set()
+    for h in re.findall(r'^#{1,6}\s+(.+?)\s*$', plain(s), re.M):
+        base=slug(h); a=base; n=0
+        while a in found:
+            n+=1; a=f'{base}-{n}'
+        found.add(a)
+    return found
+
+def bodies(s):
+    return {m[1]:m[0].strip() for m in re.finditer(r'^## (EPS-[A-Z]+\.\d+) - [^\n]+\n.*?^### \1:End[ \t]*$', s, re.M|re.S)}
+
+def cells(line):
+    # A literal pipe inside code/math still splits a GFM cell unless escaped.
+    return [x.strip() for x in re.split(r'(?<!\\)\|', line)[1:-1]]
+
+def row(s, label):
+    matches=[cells(l) for l in s.splitlines() if l.startswith('| '+label+' |')]
+    assert len(matches)==1, (label, len(matches))
+    return matches[0]
+
+def number(s): return F(s.strip().replace(',', '.'))
+def vector(s): return [number(x) for x in s.split(',')]
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fpf', type=Path)
+    args=parser.parse_args()
+    docs={f.name:f.read_text(encoding='utf-8') for f in ROOT.glob('*.md')}
+    pat=docs['02_PATTERNS.md']; reader=docs['KZ-Power-Sector-Principles-Framework.md']; b=bodies(pat)
+    check(list(b)==IDS and re.findall(r'^## (EPS-[A-Z]+\.\d+) - ',pat,re.M)==IDS,'eight unique pattern IDs')
+    for pid, body in b.items():
+        h=re.findall(r'^### '+re.escape(pid)+r':(\d+) - ([^\n]+)$',body,re.M)
+        assert h==[(str(i),v) for i,v in enumerate(SECTIONS,1)], pid
+        assert re.search(r'^> \*\*Type:\*\* .+\n> \*\*Status:\*\* Candidate;',body,re.M),pid
+    check(True,'canonical 12 sections, header and End in all eight patterns')
+    check(bodies(reader)==b,'reader pattern bodies match canonical source')
+    check(reader.index('## Table of Contents')<reader.index('## Readme')<reader.index('## KZ Power Sector Architectural Reference')<reader.index('## EPS-GEN.01 -'),'reader section order')
+    for name,s in docs.items():
+        content=plain(s)
+        assert not re.search(r'<(?:a|div|span|table|br)\b|<!--',content,re.I),name+' raw HTML'
+        width=None
+        for i,line in enumerate(content.splitlines(),1):
+            if line.startswith('|') and line.endswith('|'):
+                count=len(cells(line))
+                if width is None:width=count
+                assert width==count,(name,i,width,count)
+            else:width=None
+        for link in re.findall(r'\]\(([^\s)]+)\)',content):
+            if re.match(r'^[a-zA-Z][a-zA-Z\d+.-]*:',link):continue
+            path,_,fragment=link.partition('#')
+            target=(ROOT/urllib.parse.unquote(path)) if path else ROOT/name
+            assert target.is_file(),(name,link)
+            if fragment:
+                assert urllib.parse.unquote(fragment) in anchors(target.read_text(encoding='utf-8')),(name,link)
+    check(True,'Markdown table widths, local files and heading anchors')
+    source=docs['04_SOURCE_INDEX.md']; profile=docs['03_KZ_PROFILE.md']
+    source_ids=re.findall(r'^\| (P\d\d[a-z]?) \|',source,re.M)
+    check(len(source_ids)==len(set(source_ids))==23,'23 distinct public-source entries')
+    check(all('KZ-P%02d'%i in profile for i in range(1,8)) and not re.search(r'KZ-P\d\d/(?:P)?\d\d',profile),'seven explicit KZ profile codes')
+    check(all(pid[4:7]+'-RETURN' in b[pid] for pid in IDS),'eight result contracts')
+    if args.fpf:
+        with zipfile.ZipFile(args.fpf) as z:
+            check(z.comment.decode().strip()==PIN,'pinned archive commit')
+            roots={n.split('/')[0] for n in z.namelist() if '/' in n}
+            assert len(roots)==1,roots
+            root=next(iter(roots))
+            part=source.split('## 4. Дополнительные и повторно используемые зависимости v0.3',1)[1].split('## 5.',1)[0]
+            rows=re.findall(r'^\| ([\w.]+) - [^\n]+?https://github.com/ailev/FPF/blob/'+PIN+r'/([^\s)#]+)#L(\d+)',part,re.M)
+            check(len(rows)==15,'15 additional/reused FPF dependency rows')
+            for pid,encoded,line in rows:
+                ls=z.read(root+'/'+urllib.parse.unquote(encoded)).decode('utf-8-sig').splitlines()
+                assert re.match(r'^#+\s+(?:\*\*)?'+re.escape(pid)+r':4\s*[-—–]',ls[int(line)-1]),(pid,line)
+            check(True,'15 FPF solution locators resolve from actual archive root')
+    # Parse published examples and check their published expected answers, not hidden constants alone.
+    _,inp,out=row(docs['05_PILOT.md'],'S03-K1')
+    pos=vector(re.search(r'Pos\s*=\s*\(([^)]+)\)',inp)[1]); q=vector(re.search(r'Q\s*=\s*\(([^)]+)\)',inp)[1])
+    rate=number(re.search(r'Ставка — ([\d.,]+) денежные',inp)[1]); d=[a-b for a,b in zip(q,pos)]
+    assert len(q)==len(pos)
+    separate=rate*sum(map(abs,d)); netted=rate*abs(sum(d))
+    expected=re.search(r'По первому правилу ([\d.,]+), по второму ([\d.,]+)',out)
+    check(expected is not None and [separate,netted]==[number(expected[1]),number(expected[2])],'S03-K1 published inputs and both answers')
+    cases=docs['R1_R3_CASES.md']; answers=docs['PILOT_RESULTS.md']; r3=next(l for l in answers.splitlines() if l.startswith('| R3.'))
+    def nums(label):
+        l=next(l for l in cases.splitlines() if l.startswith('| '+label+':'))
+        return [number(v) for v in cells(l)[1:]]
+    y=nums('R3-Y'); f0=nums('R3-F0'); f1=nums('R3-F1'); p0=nums('R3-P0'); p1=nums('R3-P1'); q=nums('R3-Q')
+    timely=next(l for l in cases.splitlines() if l.startswith('| R3-T:'))
+    inds=[i for i,v in enumerate(cells(timely)[1:]) if v=='да']
+    assert len(y)==len(f0)==len(f1)==len(p0)==len(p1)==len(q) and inds
+    mae=lambda f:sum(abs(f[i]-y[i]) for i in inds)/len(inds)
+    cost_rate=number(re.search(r'условный расход для позиции P равен ([\d.,]+) условным',cases)[1])
+    extra=number(re.search(r'добавочная стоимость нового подхода ([\d.,]+) у.д.е.',cases)[1])
+    costs=[cost_rate*sum(abs(a-b) for a,b in zip(q,p)) for p in (p0,p1)]
+    m=re.search(r'([\d.,]+) → ([\d.,]+) МВт·ч, условный чистый результат ([−-]?[\d.,]+)',r3)
+    assert m is not None
+    check([mae(f0),mae(f1),costs[0]-costs[1]-extra]==[number(m[1]),number(m[2]),number(m[3].replace('−','-'))],'R3 published data, MAE and net conditional result')
+    check(len(re.findall(r'^\| R[123]\.\d \|',docs['R1_R3_RUBRIC.md'],re.M))==18,'18 historical review criteria present')
+    check(len(re.findall(r'^\| E\d+ \|',docs['R4_CASES.md'],re.M))==10,'10 historical R4 criteria present')
+    print('LIMIT: these checks do not establish independent performance, adequacy, source currentness or engineering validity.')
+
+if __name__=='__main__':main()
