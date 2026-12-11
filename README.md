@@ -1,6 +1,6 @@
 # Kazakhstan Power Sector Principles Framework (KZPS DPF)
 
-**v0.3.1-seed · Research preview · 11 December 2026**
+**v0.4-seed · Research preview · 11 December 2026**
 
 An independent, Russian-language research framework for analytical work and digital decision support in the electricity sector, with a separate Kazakhstan regulatory profile. Grounded in the [FPF Library](https://github.com/ailev/FPF/tree/21e22aa1bf4ee869b829f212c303137fdbbd6422). Eight candidate patterns; no formal admission, engineering certification, or endorsement by FPF authors or any electricity-sector organization. Not an operational guide, regulatory interpretation, or authority to control a power system.
 
@@ -19,7 +19,7 @@ An independent, Russian-language research framework for analytical work and digi
 | Почему изменился остаток? | Различить измерение, баланс и возможные причины (MET, BAL, LOS). | Отделить наблюдаемую разность от причинного объяснения. |
 | Улучшение прогноза дало выгоду? | Сравнить ошибку, использование, позицию и расчёт (FOR, MKT). | Не приписывать прогнозу неподтверждённый эффект. |
 
-Путь к первым выводам — [архитектура](01_ARCHITECTURE.md#12-методологический-синтез-c39433--проверка-общего-действия-в-изменённой-ситуации). Исследовательские примеры не дают полномочий на управление системой.
+Начните со [сквозного разбора](WORKED_CASE.md) или [короткой памятки](COMPACT_GUIDE.md). Путь к первым выводам — [архитектура](01_ARCHITECTURE.md#12-методологический-синтез-c39433--получение-и-пересмотр-обоснованного-вывода). Исследовательские примеры не дают полномочий на управление системой.
 
 ## Восемь паттернов-кандидатов
 
@@ -41,13 +41,14 @@ An independent, Russian-language research framework for analytical work and digi
 - [Профиль Казахстана](03_KZ_PROFILE.md) · [Источники и закреплённая версия FPF](04_SOURCE_INDEX.md)
 - [Программа пилота](05_PILOT.md) · [Результаты авторской апробации](PILOT_RESULTS.md)
 - [Материалы оценки](08_ASSESSMENT.md) · [Проверка публичной сборки](07_CHECK_REPORT.md)
-- [Атрибуция и права](ATTRIBUTION.md) · [История изменений](CHANGELOG.md)
+- [Сквозной разбор S05](WORKED_CASE.md) · [Короткая памятка](COMPACT_GUIDE.md) · [Новый пилот](PILOT_PROTOCOL.md)
+- [Учёт рецензии](REVIEW_RESPONSE.md) · [Атрибуция и права](ATTRIBUTION.md) · [История изменений](CHANGELOG.md)
 
 Приоритет — проверить пригодность имеющегося метода или результата. Не создавать дополнительный паттерн без обоснования нового полезного действия. Прямая работа с FPF и компактный маршрут остаются альтернативами.
 
 ## Статус и вклад
 
-В v0.3.1 исправлены форма публикации, ссылки и материалы воспроизведения. Восемь кандидатов и исходные ограничения сохраняются. Авторские синтетические пробы не доказывают преимущества перед FPF, экономии времени или формального допуска E.21/E.4.DPF.DA. Предложения об улучшении должны указывать версию, PatternID, ситуацию, ожидаемое действие и воспроизводимый безопасный пример. Не отправляйте закрытые сведения или данные реальных объектов в Issues/PR.
+В v0.4 усилены восемь кандидатов: получение достаточного положительного или отрицательного вывода, совместимость результатов и адресный пересмотр при изменении оснований. Исходные ограничения сохраняются. Авторские синтетические пробы не доказывают преимущества перед FPF, экономии времени или формального допуска E.21/E.4.DPF.DA. Предложения об улучшении должны указывать версию, PatternID, ситуацию, ожидаемое действие и воспроизводимый безопасный пример. Не отправляйте закрытые сведения или данные реальных объектов в Issues/PR.
 
 ## Атрибуция
 

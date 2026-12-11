@@ -122,6 +122,30 @@ def main():
     check([mae(f0),mae(f1),costs[0]-costs[1]-extra]==[number(m[1]),number(m[2]),number(m[3].replace('−','-'))],'R3 published data, MAE and net conditional result')
     check(len(re.findall(r'^\| R[123]\.\d \|',docs['R1_R3_RUBRIC.md'],re.M))==18,'18 historical review criteria present')
     check(len(re.findall(r'^\| E\d+ \|',docs['R4_CASES.md'],re.M))==10,'10 historical R4 criteria present')
+    case=docs['WORKED_CASE.md']
+    def s05vec(label):
+        return [number(v) for v in row(case,label)[1:3]]
+    e,y,a,b,pa,pb,q=[s05vec(k) for k in ('E','Y','A','B','PosA','PosB','Q')]
+    residual=sum(x-z for x,z in zip(e,y))
+    error=lambda pred,act:sum(abs(x-z) for x,z in zip(pred,act))/len(act)
+    rate=number(re.search(r'Ставка в обоих искусственных правилах: ([\d.,]+)',case)[1])
+    diff=lambda p:[x-z for x,z in zip(q,p)]
+    costs=[rate*sum(map(abs,diff(p))) for p in (pa,pb)]
+    nets=[rate*abs(sum(diff(p))) for p in (pa,pb)]
+    def read_pair(label,pattern):
+        m=re.search(pattern,row(case,label)[1])
+        assert m is not None,label
+        return [number(m[1]),number(m[2])]
+    check(residual==number(re.search(r'итог ([\d.,]+) МВт·ч',row(case,'L1')[1])[1]),'S05 published residual')
+    check([error(a,y),error(b,y)]==read_pair('F1',r'A=([\d.,]+), B=([\d.,]+)'),'S05 published MAE')
+    check(costs==read_pair('K1',r'A=([\d.,]+), B=([\d.,]+)') and nets==read_pair('K2',r'A=([\d.,]+), B=([\d.,]+)'),'S05 both published rules')
+    change=next(l for l in case.splitlines() if l.startswith('| U1:'))
+    v=cells(change)
+    new_y=number(re.search(r'исправлено с [\d.,]+ на ([\d.,]+)',v[0])[1])
+    yy=[new_y,*y[1:]]
+    m=re.search(r'итог ([\d.,]+); MAE A=([\d.,]+), B=([\d.,]+)',v[1])
+    assert m is not None
+    check([sum(x-z for x,z in zip(e,yy)),error(a,yy),error(b,yy)]==[number(m[1]),number(m[2]),number(m[3])],'S05 correction recomputes dependent results')
     print('LIMIT: these checks do not establish independent performance, adequacy, source currentness or engineering validity.')
 
 if __name__=='__main__':main()
