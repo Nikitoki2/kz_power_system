@@ -1,3 +1,3 @@
 # Навигация
 
-См. [README.md](README.md) и [единую читательскую редакцию](KZ-Power-Sector-Principles-Framework.md).
+[Открыть v0.4.1-seed](README.md) · [Примеры](S06.md) · [Журнал проверки](07_CHECK_REPORT.md)

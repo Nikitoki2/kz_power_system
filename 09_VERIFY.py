@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Mechanical publication and published-example checks, not methodological admission.
-Usage: python 09_VERIFY.py [--fpf /path/to/pinned.zip]
+Usage: python 09_VERIFY.py [--fpf /path/to/pinned.zip] [--self-test]
 """
 from pathlib import Path
 from fractions import Fraction as F
-import argparse, re, unicodedata, urllib.parse, zipfile
+import argparse, re, runpy, unicodedata, urllib.parse, zipfile
 
 ROOT = Path(__file__).resolve().parent
 PIN = '21e22aa1bf4ee869b829f212c303137fdbbd6422'
@@ -47,9 +47,58 @@ def row(s, label):
 def number(s): return F(s.strip().replace(',', '.'))
 def vector(s): return [number(x) for x in s.split(',')]
 
+def verify_reader(docs, reader):
+    # The historical single-file edition is frozen at v0.4. The new edition
+    # uses linked pages. Each pattern gains a rule, an example and a check.
+    baseline = bodies(reader)
+    current = bodies(docs['02_PATTERNS.md'])
+    check(list(baseline) == IDS and 'Редакция v0.4-seed' in reader,
+          'archived reader: v0.4-seed and eight baseline patterns')
+    for pid in IDS:
+        paragraphs = current[pid].split('\n\n')
+        for section in (5, 6, 8):
+            pos = next(i for i, p in enumerate(paragraphs)
+                       if p.startswith(f'### {pid}:{section} - '))
+            addition = paragraphs.pop(pos - 1)
+            assert addition.startswith('**') and addition not in baseline[pid], (pid, section)
+        assert '\n\n'.join(paragraphs) == baseline[pid], pid
+    check(True, 'eight patterns preserve the baseline and extend sections 4, 5 and 7')
+    front = docs['README.md']
+    for name in ('README.md', 'COMPACT_GUIDE.md', 'WORKED_CASE.md', 'S06.md',
+                 '04_SOURCE_INDEX.md', '07_CHECK_REPORT.md'):
+        assert 'v0.4.1-seed' in ' '.join(docs[name].splitlines()[:4]), name
+    for target in ('S06.md', 'WORKED_CASE.md', '02_PATTERNS.md', 'COMPACT_GUIDE.md',
+                   '01_ARCHITECTURE.md', 'PILOT_PROTOCOL.md', '07_CHECK_REPORT.md'):
+        assert f']({target})' in front, target
+    check('Поправка к § 12.2' in front and 'S01–S06' in front,
+          'v0.4.1-seed navigation, revision rule and pilot scope')
+
+
+def verify_review_sources(source, z, root):
+    part = source.split('## 6. Пересмотр зависимостей', 1)[1]
+    rows = [cells(l) for l in part.splitlines() if l.startswith('| SIE.')]
+    assert [r[0] for r in rows] == ['SIE.7', 'SIE.10', 'SIE.11']
+    prefix = 'https://github.com/ailev/FPF/blob/' + PIN + '/'
+    for pid, links, _ in rows:
+        urls = re.findall(r'\]\(([^)]+)\)', links)
+        assert len(urls) == 2, pid
+        for url, section in zip(urls, (4, 7)):
+            assert url.startswith(prefix), (pid, url)
+            path, lines = url[len(prefix):].split('?plain=1#L')
+            data = z.read(root + '/' + urllib.parse.unquote(path)).decode('utf-8-sig').splitlines()
+            numbers = [int(v) for v in lines.split('-L')]
+            assert data[numbers[0]-1].startswith(f'### {pid}:{section} - '), (pid, lines)
+            if section == 4:
+                assert len(numbers) == 2 and data[numbers[1]].startswith(f'### {pid}:5 - '), pid
+    check(True, 'SIE.7, SIE.10, SIE.11 solutions and checklists match pinned archive')
+
+
 def main():
+    if not __debug__:
+        raise SystemExit('Run without -O or -OO. Assertions are required.')
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fpf', type=Path)
+    parser.add_argument('--self-test', action='store_true', help='also inject controlled S05/S06 errors in memory')
     args=parser.parse_args()
     docs={f.name:f.read_text(encoding='utf-8') for f in ROOT.glob('*.md')}
     pat=docs['02_PATTERNS.md']; reader=docs['KZ-Power-Sector-Principles-Framework.md']; b=bodies(pat)
@@ -59,8 +108,8 @@ def main():
         assert h==[(str(i),v) for i,v in enumerate(SECTIONS,1)], pid
         assert re.search(r'^> \*\*Type:\*\* .+\n> \*\*Status:\*\* Candidate;',body,re.M),pid
     check(True,'canonical 12 sections, header and End in all eight patterns')
-    check(bodies(reader)==b,'reader pattern bodies match canonical source')
     check(reader.index('## Table of Contents')<reader.index('## Readme')<reader.index('## KZ Power Sector Architectural Reference')<reader.index('## EPS-GEN.01 -'),'reader section order')
+    verify_reader(docs, reader)
     for name,s in docs.items():
         content=plain(s)
         assert not re.search(r'<(?:a|div|span|table|br)\b|<!--',content,re.I),name+' raw HTML'
@@ -97,6 +146,9 @@ def main():
                 ls=z.read(root+'/'+urllib.parse.unquote(encoded)).decode('utf-8-sig').splitlines()
                 assert re.match(r'^#+\s+(?:\*\*)?'+re.escape(pid)+r':4\s*[-—–]',ls[int(line)-1]),(pid,line)
             check(True,'15 FPF solution locators resolve from actual archive root')
+            verify_review_sources(source, z, root)
+    else:
+        print('SKIP: pinned FPF archive not provided (--fpf).')
     # Parse published examples and check their published expected answers, not hidden constants alone.
     _,inp,out=row(docs['05_PILOT.md'],'S03-K1')
     pos=vector(re.search(r'Pos\s*=\s*\(([^)]+)\)',inp)[1]); q=vector(re.search(r'Q\s*=\s*\(([^)]+)\)',inp)[1])
@@ -122,30 +174,9 @@ def main():
     check([mae(f0),mae(f1),costs[0]-costs[1]-extra]==[number(m[1]),number(m[2]),number(m[3].replace('−','-'))],'R3 published data, MAE and net conditional result')
     check(len(re.findall(r'^\| R[123]\.\d \|',docs['R1_R3_RUBRIC.md'],re.M))==18,'18 historical review criteria present')
     check(len(re.findall(r'^\| E\d+ \|',docs['R4_CASES.md'],re.M))==10,'10 historical R4 criteria present')
-    case=docs['WORKED_CASE.md']
-    def s05vec(label):
-        return [number(v) for v in row(case,label)[1:3]]
-    e,y,a,b,pa,pb,q=[s05vec(k) for k in ('E','Y','A','B','PosA','PosB','Q')]
-    residual=sum(x-z for x,z in zip(e,y))
-    error=lambda pred,act:sum(abs(x-z) for x,z in zip(pred,act))/len(act)
-    rate=number(re.search(r'Ставка в обоих искусственных правилах: ([\d.,]+)',case)[1])
-    diff=lambda p:[x-z for x,z in zip(q,p)]
-    costs=[rate*sum(map(abs,diff(p))) for p in (pa,pb)]
-    nets=[rate*abs(sum(diff(p))) for p in (pa,pb)]
-    def read_pair(label,pattern):
-        m=re.search(pattern,row(case,label)[1])
-        assert m is not None,label
-        return [number(m[1]),number(m[2])]
-    check(residual==number(re.search(r'итог ([\d.,]+) МВт·ч',row(case,'L1')[1])[1]),'S05 published residual')
-    check([error(a,y),error(b,y)]==read_pair('F1',r'A=([\d.,]+), B=([\d.,]+)'),'S05 published MAE')
-    check(costs==read_pair('K1',r'A=([\d.,]+), B=([\d.,]+)') and nets==read_pair('K2',r'A=([\d.,]+), B=([\d.,]+)'),'S05 both published rules')
-    change=next(l for l in case.splitlines() if l.startswith('| U1:'))
-    v=cells(change)
-    new_y=number(re.search(r'исправлено с [\d.,]+ на ([\d.,]+)',v[0])[1])
-    yy=[new_y,*y[1:]]
-    m=re.search(r'итог ([\d.,]+); MAE A=([\d.,]+), B=([\d.,]+)',v[1])
-    assert m is not None
-    check([sum(x-z for x,z in zip(e,yy)),error(a,yy),error(b,yy)]==[number(m[1]),number(m[2]),number(m[3])],'S05 correction recomputes dependent results')
+    revision = runpy.run_path(str(ROOT / 'revision_checks.py'))
+    revision['verify'](docs, check, args.self_test)
+
     print('LIMIT: these checks do not establish independent performance, adequacy, source currentness or engineering validity.')
 
 if __name__=='__main__':main()
