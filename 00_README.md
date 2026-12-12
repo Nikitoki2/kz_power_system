@@ -1,3 +1,3 @@
 # Навигация
 
-[Открыть v0.4.1-seed](README.md) · [Примеры](S06.md) · [Журнал проверки](07_CHECK_REPORT.md)
+[Открыть v0.5-seed](README.md) · [Пример S07](S07.md) · [Проверка](07_CHECK_REPORT.md)
